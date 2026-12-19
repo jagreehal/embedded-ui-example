@@ -1,0 +1,47 @@
+{
+  "name": "embedded-ui-example",
+  "private": true,
+  "type": "module",
+  "description": "Secure embedded UI components (traveller details, accreditation) served through one-time URLs.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite build && node src/main.ts",
+    "build": "vite build",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@hono/zod-openapi": "1.6.4",
+    "@scalar/hono-api-reference": "0.12.33",
+    "awaitly": "7.7.0",
+    "better-sqlite3": "13.2.0",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "auto-anti-slop": "0.3.1",
+    "drizzle-kit": "0.31.11",
+    "oxlint": "1.98.0",
+    "tsrs": "7.1.0-rc.3",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "license": "MIT"
+}
