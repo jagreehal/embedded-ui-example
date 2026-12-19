@@ -27,9 +27,23 @@ test('a traveller sees which field to correct', async ({ passportPage }) => {
   await expect(passportPage.passportNumber).toHaveAccessibleDescription('Enter the 6 to 9 letters and digits of the passport number');
 });
 
-test('an expired session asks the traveller to reopen the form', async ({ page, passportPage }) => {
-  await page.route('**/v1/embed/traveller', async (route) => route.fulfill({ status: 401, json: { error: 'SESSION_EXPIRED' } }));
+test('an expired session reopens the form, which can then be saved', async ({ passportPage }) => {
   await passportPage.open();
+  await passportPage.expireSession();
+  await passportPage.save(PASSPORT);
+
+  await expect(passportPage.hostStatus).toHaveText('Acme: your session ended, please enter your details again');
+  await expect(passportPage.passportNumber).toHaveValue('');
+
+  await passportPage.save(PASSPORT);
+
+  await expect(passportPage.hostStatus).toHaveText('Acme: passport details received');
+});
+
+test('an expired session asks for a reload when there is no new link', async ({ page, passportPage }) => {
+  await page.route('**/travellers/*/link', async (route) => route.fulfill({ status: 500 }));
+  await passportPage.open();
+  await passportPage.expireSession();
   await passportPage.save(PASSPORT);
 
   await expect(passportPage.embed.getByRole('alert')).toHaveText('Your session has expired. Please reopen this form.');

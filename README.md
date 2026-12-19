@@ -20,6 +20,7 @@ The database and its secrets are kept in `data/`. Delete that folder to start ag
 3. Acme's page loads it in an iframe with `embed.js`.
 4. The service swaps the link for a 15-minute session and puts its token in the page. The form sends that token with each API call.
 5. The form tells Acme's page `traveller.saved`, `accreditation.submitted` or `session.expired`. These are hints: Acme's server asks `GET /v1/travellers/:travellerId` for what was saved.
+6. On `session.expired`, Acme's page asks its own server for a new link and mounts the form again. What was typed is lost. A session is never extended, so the agency's server can check its visitor again each time.
 
 ```html
 <div id="embed"></div>
@@ -81,7 +82,7 @@ Branch on `code`; `detail` is for people and may change. `VALIDATION_FAILED` add
 | A link is reused or leaked | It works once and expires. Only hashes of tokens are stored |
 | Another site shows the form | `frame-ancestors` names the one site the link was made for |
 | Injected scripts | The page may only run and call its own origin |
-| Third-party cookies are blocked | There are none. The cost: reloading the iframe needs a new link |
+| Third-party cookies are blocked | There are none. The cost: reloading the iframe needs a new link, which the agency's page asks its own server for |
 | The database leaks | Passport and manager details are encrypted (AES-256-GCM); keys and tokens are hashes. Travellers' names and the last 4 characters of their passport numbers are readable |
 | Someone probes the API | Every 401 and 403 is logged with its request ID, never the credential |
 | Passport details leak | Only the last 4 characters are ever sent back, and errors never repeat what was typed |

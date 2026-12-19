@@ -18,13 +18,28 @@ const MOUNT = `
   const messages = {
     'traveller.saved': 'Acme: passport details received',
     'accreditation.submitted': 'Acme: agency details received',
-    'session.expired': 'Acme: reload this page to continue',
   };
-  EmbeddedUI.mount(container, {
-    url: container.dataset.url,
-    title: container.dataset.title,
-    onEvent: ({ type }) => { status.textContent = messages[type] ?? ''; },
-  });
+  let form;
+  const open = (url) => {
+    form = EmbeddedUI.mount(container, { url, title: container.dataset.title, onEvent });
+  };
+  // A link works once, so an ended session needs a new one from our own server.
+  const reopen = async () => {
+    const response = await fetch(location.pathname + '/link', { method: 'POST' });
+    if (!response.ok) throw new Error('No new link: ' + response.status);
+    const { url } = await response.json();
+    form.unmount();
+    open(url);
+    status.textContent = 'Acme: your session ended, please enter your details again';
+  };
+  const onEvent = ({ type }) => {
+    if (type === 'session.expired') {
+      reopen().catch(() => { status.textContent = 'Acme: reload this page to continue'; });
+      return;
+    }
+    status.textContent = messages[type] ?? '';
+  };
+  open(container.dataset.url);
 `;
 
 export const createHost = ({ apiKey, embedUrl, hostUrl }: Config): Hono => {
@@ -83,5 +98,8 @@ export const createHost = ({ apiKey, embedUrl, hostUrl }: Config): Hono => {
         </html>`),
     )
     .get('/travellers/:travellerId', async (c) => c.html(page('Passport details', await requestLink({ view: 'traveller', travellerId: c.req.param('travellerId') }))))
-    .get('/accreditation', async (c) => c.html(page('Agency accreditation', await requestLink({ view: 'accreditation' }))));
+    .get('/accreditation', async (c) => c.html(page('Agency accreditation', await requestLink({ view: 'accreditation' }))))
+    // For a page whose session ended. A real agency checks its visitor's login again here.
+    .post('/travellers/:travellerId/link', async (c) => c.json({ url: await requestLink({ view: 'traveller', travellerId: c.req.param('travellerId') }) }))
+    .post('/accreditation/link', async (c) => c.json({ url: await requestLink({ view: 'accreditation' }) }));
 };

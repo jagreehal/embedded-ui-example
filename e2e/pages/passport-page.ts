@@ -26,6 +26,16 @@ export class PassportPage {
     await this.#page.goto(`${site}${this.#path}`);
   }
 
+  /** Makes the server refuse the open form's token, as it does once the session ends. A reopened form has its own. */
+  async expireSession(): Promise<void> {
+    const url = '**/v1/embed/traveller';
+    const token = await this.embed.locator('meta[name="embed-token"]').getAttribute('content');
+
+    await this.#page.route(url, async (route) =>
+      route.request().headers()['authorization'] === `Bearer ${token}` ? route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }) : route.continue(),
+    );
+  }
+
   async save({ fullName, passportNumber, expiryDate }: Passport): Promise<void> {
     await this.embed.getByLabel('Full name').fill(fullName);
     await this.passportNumber.fill(passportNumber);
