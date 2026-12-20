@@ -1,18 +1,11 @@
 import type { FrameLocator, Page } from '@playwright/test';
 
-/** The agency's page, with the agency verification form in its iframe. */
+/** The accreditation form in an agency's iframe. */
 export class AccreditationPage {
   readonly embed: FrameLocator;
 
-  readonly #page: Page;
-
   constructor(page: Page) {
-    this.#page = page;
-    this.embed = page.frameLocator('iframe[title="Agency accreditation"]');
-  }
-
-  async open(): Promise<void> {
-    await this.#page.goto('/accreditation');
+    this.embed = page.frameLocator('iframe');
   }
 
   async submitAgency(): Promise<void> {

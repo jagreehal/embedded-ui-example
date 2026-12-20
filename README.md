@@ -1,6 +1,6 @@
 # Embedded UI example
 
-A service that gives travel agencies secure forms to put in their own websites: one for a traveller's passport details, one for the agency's accreditation. The domain is made up; the pattern suits any form that collects sensitive details on someone else's site. Hono, React, Vite, [awaitly](https://github.com/jagreehal/awaitly), and SQLite through Drizzle.
+A service that gives travel agencies secure forms to put in their own websites: one for a traveller's passport details, one for the agency's accreditation. The domain is made up; the pattern suits any form that collects sensitive details on someone else's site. No JavaScript runs in the browser, on the agency's page or in the form. Hono, [awaitly](https://github.com/jagreehal/awaitly), and SQLite through Drizzle.
 
 ## Run it
 
@@ -17,18 +17,30 @@ The database and its secrets are kept in `data/`. Delete that folder to start ag
 
 1. Acme's **server** asks for a link with its API key: `POST /v1/embed-links`, naming the site that will show the form and what the form may do (`{ view: 'traveller', travellerId }` or `{ view: 'accreditation' }`).
 2. The service returns a one-time URL, good for 2 minutes.
-3. Acme's page loads it in an iframe with `embed.js`.
-4. The service swaps the link for a 15-minute session and puts its token in the page. The form sends that token with each API call.
-5. The form tells Acme's page `traveller.saved`, `accreditation.submitted` or `session.expired`. These are hints: Acme's server asks `GET /v1/travellers/:travellerId` for what was saved.
-6. On `session.expired`, Acme's page asks its own server for a new link and mounts the form again. What was typed is lost. A session is never extended, so the agency's server can check its visitor again each time.
+3. Acme's page shows it in an iframe.
+4. The service swaps the link for a 15-minute session and puts its token in a hidden field of the form.
+5. The person sends the form. The service finds the session by its token, saves to the record that session was made for, and ends the session.
+6. Acme's server asks `GET /v1/travellers/:travellerId` for what was saved.
 
 ```html
-<div id="embed"></div>
-<script src="http://localhost:4100/embed.js"></script>
-<script>
-  EmbeddedUI.mount(document.querySelector('#embed'), { url, title: 'Passport details', onEvent: console.log });
-</script>
+<iframe src="{{ the one-time URL }}" title="Passport details" sandbox="allow-forms"></iframe>
 ```
+
+Give the iframe a height: without JavaScript it can't fit itself to the form. A link works once, so make a new one each time the page is shown. The demo's 44rem fits the forms with every message showing.
+
+Two minutes before the session runs out, the form offers more time. Taking it, or sending a form that needs correcting, gives a full 15 minutes again, up to an hour in all. What was typed stays, except the passport number. If time does run out, the form is replaced by a message, and reloading Acme's page opens a new one. The page's clock is only a help, run by its stylesheet: the server refuses a late form whatever the page shows.
+
+## Add an agency and its sites
+
+A form can be shown on any site, once the site is registered:
+
+```sh
+pnpm agency globex https://www.globex.example https://forms.globex.co.uk
+```
+
+A new agency's admin key is printed, once. Run it again to replace the list of sites. Each subdomain and port counts as a site of its own; wildcards are refused, and so is plain HTTP except on this machine. The command works on `data/embed.db` unless `DATABASE_PATH` names another.
+
+It works the same on every site because it needs nothing from the browser that a site can affect: no cookies, no storage, no script. If the agency's page has a Content Security Policy, its `frame-src` must allow this service.
 
 ## API keys
 
@@ -55,11 +67,11 @@ The agency must still check who its visitor is before asking for a link. Acme he
 
 ## The API
 
-[`openapi.json`](openapi.json) describes the endpoints agencies call; the running service has it at `/v1/openapi.json`, with a [Scalar](https://scalar.com) page for browsing and trying it at http://localhost:4100/docs. It is generated from the routes, and a test fails when the two differ. After a change you mean, run `pnpm test -u` and review the diff. The endpoints the forms call are private and can change at any time.
+[`openapi.json`](openapi.json) describes the endpoints agencies call; the running service has it at `/v1/openapi.json`, with a [Scalar](https://scalar.com) page for browsing and trying it at http://localhost:4100/docs. It is generated from the routes, and a test fails when the two differ. After a change you mean, run `pnpm test -u` and review the diff. The addresses the iframe uses are private and can change at any time.
 
 ## Errors
 
-Every failure, from a bad field to a crash, has one shape: RFC 9457 Problem Details, sent as `application/problem+json`.
+Every failure of the API, from a bad field to a crash, has one shape: RFC 9457 Problem Details, sent as `application/problem+json`.
 
 ```json
 {
@@ -81,25 +93,42 @@ Branch on `code`; `detail` is for people and may change. `VALIDATION_FAILED` add
 | An API key leaks | It reaches one agency's data and only what it was allowed, can't make a stronger key, and can be revoked |
 | A link is reused or leaked | It works once and expires. Only hashes of tokens are stored |
 | Another site shows the form | `frame-ancestors` names the one site the link was made for |
-| Injected scripts | The page may only run and call its own origin |
-| Third-party cookies are blocked | There are none. The cost: reloading the iframe needs a new link, which the agency's page asks its own server for |
-| The database leaks | Passport and manager details are encrypted (AES-256-GCM); keys and tokens are hashes. Travellers' names and the last 4 characters of their passport numbers are readable |
+| Injected scripts | The page may run no script at all, and its form can only be sent to the service |
+| Someone gets hold of a form's token | It is in the page and the request body, never in a URL or a log. It can do one thing, save that one form, and stops working once that is done, after 15 minutes, or an hour after the form was opened if it was renewed. Until then it works for whoever holds it |
+| Another site sends the form for someone | It would need the token. No cookie is sent for it to rely on |
+| Third-party cookies are blocked | There are none. The cost: reloading the iframe alone needs a new link |
+| The database leaks | Passport and manager details are encrypted (AES-256-GCM), each tied to its own record; keys and tokens are hashes. Travellers' names and the last 4 characters of their passport numbers are readable |
+| Nobody knows who changed a passport | Every save, and every key made or revoked, is logged with the agency, the key and the record, never the details |
 | Someone probes the API | Every 401 and 403 is logged with its request ID, never the credential |
-| Passport details leak | Only the last 4 characters are ever sent back, and errors never repeat what was typed |
+| Passport details leak | Only the last 4 characters of a saved number are sent back. A number that has to be corrected is typed again |
 
 ## Where things are
 
-- `src/server`: the service. `public-api.ts` has the routes agencies call, `app.ts` the ones the forms call, and `problems.ts` every error and its status.
-- `src/ui`: the forms. `public/embed.js` is the script agencies add.
+- `src/server`: the service. `public-api.ts` has the routes agencies call, `app.ts` the two the iframe uses, `pages.ts` the forms, and `problems.ts` every error and its status.
 - `src/host`: the pretend agency.
 
 ## Check it
 
-`pnpm verify` runs the type check, lint, server tests and browser tests. Rules and their enforcement are tested through HTTP in `src/server/app.test.ts`; `e2e` covers what needs a real browser.
+`pnpm verify` runs the type check, lint, server tests and browser tests. Rules and their enforcement are tested through HTTP in `src/server/app.test.ts`; `e2e` covers what needs a real browser, in Chromium, Firefox and WebKit, on several domains, with JavaScript turned off. Install the browsers once with `pnpm exec playwright install`.
 
-## Before real use
+## Run it for real
 
-This is an example. The encryption key sits in `data/` beside the database, which protects nothing if both are taken: use a secret manager. It has no rate limiting, audit log, webhooks, document upload or accreditation provider. A change of passport details should also alert the agency.
+`pnpm dev` is the demo. `pnpm start` runs the service alone, and won't start without these:
+
+| Setting | Value |
+| --- | --- |
+| `PUBLIC_URL` | The `https` address browsers reach it at |
+| `ENCRYPTION_KEY` | From a secret manager. Make one with `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`. Lose it and the encrypted details are lost |
+| `DATABASE_PATH` | The SQLite file |
+| `HOST`, `PORT` | Optional: `127.0.0.1` and `8080` |
+
+It speaks plain HTTP, so put a proxy in front that:
+
+- adds HTTPS;
+- limits how many requests an address may make: the service has no limit of its own;
+- keeps the paths under `/embed/` out of its access log, since a link works until it is opened.
+
+Send the log, one JSON object a line, somewhere it can't be altered. Run one copy: SQLite is a single file, and it needs backing up. There is no way yet to change the encryption key, and nothing tells the agency when passport details change.
 
 ## Licence
 

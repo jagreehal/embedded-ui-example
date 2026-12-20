@@ -24,7 +24,7 @@ export const createAccreditation = (db: Database, vault: Vault): Accreditation =
     // The primary key decides who was first.
     const { changes } = db
       .insert(accreditations)
-      .values({ agencyId, sealedDetails: vault.seal(JSON.stringify(details)) })
+      .values({ agencyId, sealedDetails: vault.seal(JSON.stringify(details), JSON.stringify(['accreditation', agencyId])) })
       .onConflictDoNothing()
       .run();
 

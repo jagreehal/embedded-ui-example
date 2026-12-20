@@ -1,7 +1,5 @@
 /** Runs the embed service and, on another site, a pretend agency that embeds it. */
-import { readFile } from 'node:fs/promises';
 import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { createHost } from './host/host.ts';
 import { openLocalData } from './local-data.ts';
 import { createApp } from './server/app.ts';
@@ -17,16 +15,11 @@ const { db, secrets } = openLocalData(process.env['DATA_DIR'] ?? 'data', hostUrl
 const app = createApp({
   db,
   vault: createVault(secrets.encryptionKey),
-  indexHtml: await readFile('dist/index.html', 'utf8'),
   publicUrl: embedUrl,
   log: (entry) => {
     process.stdout.write(`${JSON.stringify(entry)}\n`);
   },
 });
-
-app.use('/assets/*', serveStatic({ root: './dist' }));
-
-app.use('/embed.js', serveStatic({ root: './dist' }));
 
 serve({ fetch: app.fetch, port: embedPort, hostname: '127.0.0.1' });
 

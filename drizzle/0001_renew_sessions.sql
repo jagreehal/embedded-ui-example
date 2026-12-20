@@ -1,0 +1,1 @@
+ALTER TABLE `embed_tokens` ADD `renewable_until` integer;

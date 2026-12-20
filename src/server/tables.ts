@@ -23,12 +23,12 @@ export const apiKeys = sqliteTable('api_keys', {
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
 });
 
-/** One-time links and the sessions they become. */
+/** One-time links, the sessions they become, and, until they run out, the sessions that have saved. */
 export const embedTokens = sqliteTable(
   'embed_tokens',
   {
     tokenHash: text('token_hash').primaryKey(),
-    kind: text('kind', { enum: ['link', 'session'] }).notNull(),
+    kind: text('kind', { enum: ['link', 'session', 'saved'] }).notNull(),
     apiKeyId: text('api_key_id')
       .notNull()
       .references(() => apiKeys.id),
@@ -36,6 +36,8 @@ export const embedTokens = sqliteTable(
     origin: text('origin').notNull(),
     scope: text('scope', { mode: 'json' }).$type<Scope>().notNull(),
     expiresAt: integer('expires_at').notNull(),
+    /** The latest a session can be renewed to. A link can't be renewed. */
+    renewableUntil: integer('renewable_until'),
   },
   (table) => [index('embed_tokens_expires_at').on(table.expiresAt)],
 );

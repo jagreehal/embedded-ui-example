@@ -27,7 +27,7 @@ export const createTravellers = (db: Database, vault: Vault): Travellers => ({
 
   save: (agencyId, travellerId, details) => {
     const summary = { fullName: details.fullName, passportNumberEnding: details.passportNumber.slice(-4) };
-    const saved = { ...summary, sealedDetails: vault.seal(JSON.stringify(details)) };
+    const saved = { ...summary, sealedDetails: vault.seal(JSON.stringify(details), JSON.stringify(['traveller', agencyId, travellerId])) };
     db.insert(travellers)
       .values({ agencyId, travellerId, ...saved })
       .onConflictDoUpdate({ target: [travellers.agencyId, travellers.travellerId], set: saved })

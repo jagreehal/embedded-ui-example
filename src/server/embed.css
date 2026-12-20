@@ -1,0 +1,104 @@
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: #1a1f2b;
+}
+
+body {
+  margin: 0;
+  padding: 1.25rem;
+}
+
+form,
+.field {
+  display: grid;
+  gap: 1rem;
+}
+
+.field {
+  gap: 0.25rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #747c8c;
+  border-radius: 6px;
+}
+
+input[aria-invalid='true'] {
+  border-color: #b3261e;
+}
+
+.error,
+[role='alert'] {
+  margin: 0;
+  color: #b3261e;
+}
+
+button {
+  border-color: transparent;
+  background: #1f4fd8;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid #8fb0ff;
+  outline-offset: 1px;
+}
+
+.secondary {
+  border-color: #1f4fd8;
+  background: #fff;
+  color: #1f4fd8;
+}
+
+/* The clock: --time-left is set in the page. Hidden until then, and from screen readers too. */
+.ending,
+.ended {
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  animation: appear 0s var(--time-left) forwards;
+}
+
+/* In sight wherever the person has scrolled to, without covering the field they are in. */
+.ending {
+  position: sticky;
+  bottom: 0;
+  border-top: 2px solid #1f4fd8;
+  background: #fff;
+  animation-delay: calc(var(--time-left) - 120s);
+}
+
+html {
+  scroll-padding-bottom: 10rem;
+}
+
+.open {
+  animation: disappear 0s var(--time-left) forwards;
+}
+
+/* Inherits, so nothing inside the form stays reachable once the form itself is hidden. */
+@keyframes appear {
+  to {
+    visibility: inherit;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+@keyframes disappear {
+  to {
+    visibility: hidden;
+    height: 0;
+    overflow: hidden;
+  }
+}

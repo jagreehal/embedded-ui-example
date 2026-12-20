@@ -2,13 +2,13 @@ import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 type Passport = { readonly fullName: string; readonly passportNumber: string; readonly expiryDate: string };
 
-/** The agency's page, with the passport form in its iframe. */
+/** The passport form in an agency's iframe. */
 export class PassportPage {
-  readonly hostStatus: Locator;
-
   readonly embed: FrameLocator;
 
   readonly passportNumber: Locator;
+
+  readonly moreTime: Locator;
 
   readonly #page: Page;
 
@@ -17,29 +17,32 @@ export class PassportPage {
   constructor(page: Page, travellerId: string) {
     this.#page = page;
     this.#path = `/travellers/${travellerId}`;
-    this.hostStatus = page.getByRole('status');
-    this.embed = page.frameLocator('iframe[title="Passport details"]');
+    this.embed = page.frameLocator('iframe');
     this.passportNumber = this.embed.getByLabel('Passport number');
+    this.moreTime = this.embed.getByRole('button', { name: 'Give me more time' });
   }
 
   async open(site = ''): Promise<void> {
     await this.#page.goto(`${site}${this.#path}`);
   }
 
-  /** Makes the server refuse the open form's token, as it does once the session ends. A reopened form has its own. */
-  async expireSession(): Promise<void> {
-    const url = '**/v1/embed/traveller';
-    const token = await this.embed.locator('meta[name="embed-token"]').getAttribute('content');
-
-    await this.#page.route(url, async (route) =>
-      route.request().headers()['authorization'] === `Bearer ${token}` ? route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }) : route.continue(),
-    );
-  }
-
-  async save({ fullName, passportNumber, expiryDate }: Passport): Promise<void> {
+  async enter({ fullName, passportNumber, expiryDate }: Passport): Promise<void> {
     await this.embed.getByLabel('Full name').fill(fullName);
     await this.passportNumber.fill(passportNumber);
     await this.embed.getByLabel('Expiry date').fill(expiryDate);
+  }
+
+  async save(passport: Passport): Promise<void> {
+    await this.enter(passport);
     await this.embed.getByRole('button', { name: 'Save passport details' }).click();
+  }
+
+  /** Moves the page's own clock, which is a CSS animation, to this many minutes after it opened. */
+  async skipTo(minutes: number): Promise<void> {
+    await this.embed.locator('html').evaluate((_, time) => {
+      for (const animation of document.getAnimations()) {
+        animation.currentTime = time;
+      }
+    }, minutes * 60_000);
   }
 }

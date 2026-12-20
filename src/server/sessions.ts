@@ -1,6 +1,6 @@
 import { err, ok, run } from 'awaitly';
 import type { AsyncResult, Result, UnexpectedError } from 'awaitly';
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import { authorise } from './api-keys.ts';
 import type { ApiKey, ApiKeys } from './api-keys.ts';
 import type { Database } from './database.ts';
@@ -12,8 +12,16 @@ export const LINK_TTL_MS = 2 * 60 * 1000;
 
 export const SESSION_TTL_MS = 15 * 60 * 1000;
 
+/** However often it is renewed, so a stolen token can't be kept alive. */
+export const SESSION_MAX_MS = 60 * 60 * 1000;
+
 /** What one embed may do, fixed when the agency's server asks for the link. */
 export type EmbedSession = { readonly apiKeyId: string; readonly agencyId: string; readonly origin: string; readonly scope: Scope };
+
+/** When a session ends, and whether that can still be put off. */
+export type Lifetime = { readonly expiresAt: number; readonly renewable: boolean };
+
+type SessionExpired = { type: 'SESSION_EXPIRED' };
 
 type MissingPermission = { type: 'MISSING_PERMISSION' };
 
@@ -29,23 +37,32 @@ const SESSION_COLUMNS = {
 export type Sessions = {
   readonly createLink: (apiKey: ApiKey, request: LinkRequest) => AsyncResult<string, MissingPermission | OriginNotAllowed | UnexpectedError>;
   /** Swaps a one-time link for a session. The second caller gets nothing. */
-  readonly redeem: (linkToken: string) => Result<{ session: EmbedSession; sessionToken: string }, { type: 'LINK_EXPIRED' }>;
-  readonly authenticate: (sessionToken: string) => Result<EmbedSession, { type: 'SESSION_EXPIRED' }>;
+  readonly redeem: (linkToken: string) => Result<{ session: EmbedSession; sessionToken: string; lifetime: Lifetime }, { type: 'LINK_EXPIRED' }>;
+  readonly authenticate: (sessionToken: string) => Result<EmbedSession, SessionExpired>;
+  /** Gives a live session its full time again, up to its limit. */
+  readonly renew: (sessionToken: string) => Result<Lifetime, SessionExpired>;
+  /** Uses the session up. False when it had already ended, so only one of two saves goes ahead. */
+  readonly finish: (sessionToken: string) => boolean;
+  /** Whether this session has already saved, so a second click can be told so. */
+  readonly hasSaved: (sessionToken: string) => boolean;
 };
 
 const checkOrigin = ({ agency }: ApiKey, origin: string): Result<string, OriginNotAllowed> =>
   agency.origins.includes(origin) ? ok(origin) : err({ type: 'ORIGIN_NOT_ALLOWED' });
 
-const liveToken = (kind: 'link' | 'session', token: string) =>
+const liveToken = (kind: 'link' | 'session' | 'saved', token: string) =>
   and(eq(embedTokens.tokenHash, hashSecret(token)), eq(embedTokens.kind, kind), gt(embedTokens.expiresAt, Date.now()));
 
 export const createSessions = (db: Database, apiKeys: ApiKeys): Sessions => {
   const issue = (kind: 'link' | 'session', session: EmbedSession): string => {
     const token = createSecret();
-    const expiresAt = Date.now() + (kind === 'link' ? LINK_TTL_MS : SESSION_TTL_MS);
-    db.delete(embedTokens).where(lte(embedTokens.expiresAt, Date.now())).run();
+    const now = Date.now();
+
+    const expiry = kind === 'link' ? { expiresAt: now + LINK_TTL_MS } : { expiresAt: now + SESSION_TTL_MS, renewableUntil: now + SESSION_MAX_MS };
+
+    db.delete(embedTokens).where(lte(embedTokens.expiresAt, now)).run();
     db.insert(embedTokens)
-      .values({ ...session, kind, expiresAt, tokenHash: hashSecret(token) })
+      .values({ ...session, ...expiry, kind, tokenHash: hashSecret(token) })
       .run();
 
     return token;
@@ -72,7 +89,9 @@ export const createSessions = (db: Database, apiKeys: ApiKeys): Sessions => {
       // One statement reads and deletes, so two requests can't both win.
       const session = ifKeyActive(db.delete(embedTokens).where(liveToken('link', linkToken)).returning(SESSION_COLUMNS).get());
 
-      return session === undefined ? err({ type: 'LINK_EXPIRED' }) : ok({ session, sessionToken: issue('session', session) });
+      return session === undefined
+        ? err({ type: 'LINK_EXPIRED' })
+        : ok({ session, sessionToken: issue('session', session), lifetime: { expiresAt: Date.now() + SESSION_TTL_MS, renewable: true } });
     },
 
     authenticate: (sessionToken) => {
@@ -80,5 +99,24 @@ export const createSessions = (db: Database, apiKeys: ApiKeys): Sessions => {
 
       return session === undefined ? err({ type: 'SESSION_EXPIRED' }) : ok(session);
     },
+
+    renew: (sessionToken) => {
+      const { expiresAt, renewableUntil } = embedTokens;
+
+      const [renewed] = db
+        .update(embedTokens)
+        .set({ expiresAt: sql`max(${expiresAt}, min(${Date.now() + SESSION_TTL_MS}, coalesce(${renewableUntil}, ${expiresAt})))` })
+        .where(liveToken('session', sessionToken))
+        .returning({ expiresAt, renewableUntil })
+        .all();
+
+      return renewed === undefined
+        ? err({ type: 'SESSION_EXPIRED' })
+        : ok({ expiresAt: renewed.expiresAt, renewable: renewed.expiresAt < (renewed.renewableUntil ?? 0) });
+    },
+
+    finish: (sessionToken) => db.update(embedTokens).set({ kind: 'saved' }).where(liveToken('session', sessionToken)).run().changes === 1,
+
+    hasSaved: (sessionToken) => ifKeyActive(db.select(SESSION_COLUMNS).from(embedTokens).where(liveToken('saved', sessionToken)).get()) !== undefined,
   };
 };

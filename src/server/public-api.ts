@@ -20,7 +20,7 @@ type Deps = {
   readonly log: Log;
 };
 
-type Env = { Variables: { apiKey: ApiKey } };
+type Env = { Variables: { apiKey: ApiKey; requestId: string } };
 
 const problemSchema = z
   .object({
@@ -156,7 +156,14 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
 
       const created = apiKeys.createFrom(parent.value, c.req.valid('json'));
 
-      return created.ok ? c.json(created.value, 201) : fail(c, created.error);
+      if (!created.ok) {
+        return fail(c, created.error);
+      }
+
+      const { id, agency } = parent.value;
+      log({ event: 'audit', action: 'api-key.created', requestId: c.get('requestId'), agencyId: agency.id, apiKeyId: id, target: created.value.id });
+
+      return c.json(created.value, 201);
     },
   );
 
@@ -185,7 +192,14 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
 
       const revoked = apiKeys.revoke(key.value.agency.id, c.req.valid('param').id);
 
-      return revoked.ok ? c.body(null, 204) : fail(c, revoked.error);
+      if (!revoked.ok) {
+        return fail(c, revoked.error);
+      }
+
+      const { id, agency } = key.value;
+      log({ event: 'audit', action: 'api-key.revoked', requestId: c.get('requestId'), agencyId: agency.id, apiKeyId: id, target: revoked.value });
+
+      return c.body(null, 204);
     },
   );
 
