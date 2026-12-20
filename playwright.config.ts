@@ -26,7 +26,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: 'rm -rf data/e2e && pnpm dev',
+    command: 'rm -rf data/e2e && node e2e/server.ts',
     url: `http://127.0.0.1:${hostPort}`,
     env: { EMBED_PORT: embedPort, HOST_PORT: hostPort, DATA_DIR: 'data/e2e' },
     // A fresh server starts from an empty database.

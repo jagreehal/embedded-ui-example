@@ -8,6 +8,7 @@
       "dom",
       "dom.iterable"
     ],
+    "typeRoots": ["./node_modules/@types"],
     "types": [
       "node"
     ],

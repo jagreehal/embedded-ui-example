@@ -10,7 +10,7 @@ const hostPort = Number(process.env['HOST_PORT'] ?? 4200);
 const embedUrl = `http://localhost:${embedPort}`;
 const hostUrl = `http://127.0.0.1:${hostPort}`;
 
-const { db, secrets } = openLocalData(process.env['DATA_DIR'] ?? 'data', hostUrl);
+const { db, secrets } = await openLocalData(process.env['DATA_DIR'] ?? 'data', hostUrl);
 
 const app = createApp({
   db,
@@ -26,3 +26,5 @@ serve({ fetch: app.fetch, port: embedPort, hostname: '127.0.0.1' });
 serve({ fetch: createHost({ apiKey: secrets.websiteApiKey, embedUrl, hostUrl }).fetch, port: hostPort, hostname: '127.0.0.1' });
 
 process.stdout.write(`Agency site: ${hostUrl}\nEmbed service: ${embedUrl}\nAPI docs: ${embedUrl}/docs\nAcme's admin key: ${secrets.adminApiKey}\n`);
+
+export { db };

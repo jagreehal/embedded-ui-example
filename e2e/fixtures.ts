@@ -1,14 +1,12 @@
-import { randomUUID } from 'node:crypto';
 import { test as base } from '@playwright/test';
 import { z } from 'zod';
-import { createApiKeys } from '../src/server/api-keys.ts';
-import { openDatabase } from '../src/server/database.ts';
-import { PERMISSIONS } from '../src/server/schemas.ts';
 import type { LinkRequest } from '../src/server/schemas.ts';
 import { AccreditationPage } from './pages/accreditation-page.ts';
 import { PassportPage } from './pages/passport-page.ts';
 
 const EMBED_URL = 'http://localhost:4110';
+
+const agencySchema = z.object({ apiKey: z.string() });
 
 const linkSchema = z.object({ url: z.string() });
 
@@ -23,7 +21,7 @@ type Fixtures = {
   readonly passportPage: PassportPage;
   readonly accreditationPage: AccreditationPage;
   /** A new agency whose site is at this address. The browser gets its page from the test, so any domain will do. */
-  readonly agencyAt: (site: Site) => Agency;
+  readonly agencyAt: (site: Site) => Promise<Agency>;
 };
 
 export const test = base.extend<Fixtures>({
@@ -35,11 +33,9 @@ export const test = base.extend<Fixtures>({
     await provide(new AccreditationPage(page));
   },
   agencyAt: async ({ page }, provide) => {
-    await provide(({ origin, headers = {} }) => {
-      const apiKeys = createApiKeys(openDatabase('data/e2e/embed.db'));
-      const id = randomUUID();
-      apiKeys.saveAgency({ id, origins: [origin] });
-      const { apiKey } = apiKeys.create(id, { name: 'Test', permissions: PERMISSIONS });
+    await provide(async ({ origin, headers = {} }) => {
+      const added = await fetch('http://127.0.0.1:4310/agencies', { method: 'POST', body: origin });
+      const { apiKey } = agencySchema.parse(await added.json());
 
       return {
         open: async (scope) => {

@@ -1,15 +1,16 @@
 /** `pnpm agency acme https://www.acme.example https://app.acme.example`: adds an agency, or replaces its list of sites. */
 import { z } from 'zod';
 import { openDatabase } from './server/database.ts';
+import { openLocalDatabase } from './server/local-database.ts';
 import { registerAgency } from './server/register-agency.ts';
 
 const [id = '', ...sites] = process.argv.slice(2);
-const path = process.env['DATABASE_PATH'] ?? 'data/embed.db';
+const url = process.env['DATABASE_URL'];
 
 try {
-  const { origins, apiKey } = registerAgency(openDatabase(path), { id, sites });
+  const { origins, apiKey } = await registerAgency(url === undefined ? await openLocalDatabase('data/postgres') : openDatabase(url), { id, sites });
 
-  process.stdout.write(`In ${path}, ${id} can show its forms on:\n${origins.map((origin) => `  ${origin}\n`).join('')}`);
+  process.stdout.write(`${url === undefined ? 'In the demo, ' : ''}${id} can show its forms on:\n${origins.map((origin) => `  ${origin}\n`).join('')}`);
 
   if (apiKey !== undefined) {
     process.stdout.write(`Its admin key, shown only now: ${apiKey}\n`);

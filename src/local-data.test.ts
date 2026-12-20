@@ -15,12 +15,14 @@ afterEach(() => {
   rmSync(directory, { recursive: true });
 });
 
-it('keeps saved travellers and the same secrets after a restart', () => {
-  const before = openLocalData(directory, 'https://acme.example');
-  createTravellers(before.db, createVault(before.secrets.encryptionKey)).save('acme', 'sam', { fullName: 'Sam Lee', passportNumber: '123456789', expiryDate: '2035-06-30' });
+it('keeps saved travellers and the same secrets after a restart', async () => {
+  const before = await openLocalData(directory, 'https://acme.example');
+  await createTravellers(before.db, createVault(before.secrets.encryptionKey)).save('acme', 'sam', { fullName: 'Sam Lee', passportNumber: '123456789', expiryDate: '2035-06-30' });
 
-  const after = openLocalData(directory, 'https://acme.example');
+  await before.db.$client.close();
+
+  const after = await openLocalData(directory, 'https://acme.example');
 
   expect(after.secrets).toEqual(before.secrets);
-  expect(createTravellers(after.db, createVault(after.secrets.encryptionKey)).get('acme', 'sam').ok).toBe(true);
+  expect((await createTravellers(after.db, createVault(after.secrets.encryptionKey)).get('acme', 'sam')).ok).toBe(true);
 });

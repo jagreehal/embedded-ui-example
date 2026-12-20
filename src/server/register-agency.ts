@@ -33,12 +33,18 @@ type Registered = {
 };
 
 /** Adds an agency, or replaces the list of sites of one that exists. */
-export const registerAgency = (db: Database, agency: z.input<typeof agencySchema>): Registered => {
+export const registerAgency = async (db: Database, agency: z.input<typeof agencySchema>): Promise<Registered> => {
   const { id, sites: origins } = agencySchema.parse(agency);
   const apiKeys = createApiKeys(db);
-  const isNew = db.select().from(agencies).where(eq(agencies.id, id)).get() === undefined;
+  const isNew = (await db.$count(agencies, eq(agencies.id, id))) === 0;
 
-  apiKeys.saveAgency({ id, origins });
+  await apiKeys.saveAgency({ id, origins });
 
-  return isNew ? { origins, apiKey: apiKeys.create(id, { name: 'Admin', permissions: PERMISSIONS }).apiKey } : { origins };
+  if (!isNew) {
+    return { origins };
+  }
+
+  const { apiKey } = await apiKeys.create(id, { name: 'Admin', permissions: PERMISSIONS });
+
+  return { origins, apiKey };
 };

@@ -1,6 +1,8 @@
 # Embedded UI example
 
-A service that gives travel agencies secure forms to put in their own websites: one for a traveller's passport details, one for the agency's accreditation. The domain is made up; the pattern suits any form that collects sensitive details on someone else's site. No JavaScript runs in the browser, on the agency's page or in the form. Hono, [awaitly](https://github.com/jagreehal/awaitly), and SQLite through Drizzle.
+A service that gives travel agencies secure forms to put in their own websites: one for a traveller's passport details, one for the agency's accreditation. The domain is made up; the pattern suits any form that collects sensitive details on someone else's site. No JavaScript runs in the browser, on the agency's page or in the form. Hono, [awaitly](https://github.com/jagreehal/awaitly), and Postgres through Drizzle.
+
+Try it at [acme-embedded-ui-example.vercel.app](https://acme-embedded-ui-example.vercel.app), with made-up details.
 
 ## Run it
 
@@ -11,7 +13,7 @@ pnpm dev
 
 Open http://127.0.0.1:4200, a pretend agency's website (Acme). Its forms come from the embed service on http://localhost:4100, which a browser treats as another site.
 
-The database and its secrets are kept in `data/`. Delete that folder to start again. After changing `src/server/tables.ts`, run `pnpm db:generate` and commit the migration; it is applied at the next start.
+There is no database to install: the demo runs Postgres inside its own process ([PGlite](https://pglite.dev)) and keeps it, with its secrets, in `data/`. Delete that folder to start again, and once if it was made by a version that used SQLite. After changing `src/server/tables.ts`, run `pnpm db:generate` and commit the migration.
 
 ## How it works
 
@@ -38,7 +40,7 @@ A form can be shown on any site, once the site is registered:
 pnpm agency globex https://www.globex.example https://forms.globex.co.uk
 ```
 
-A new agency's admin key is printed, once. Run it again to replace the list of sites. Each subdomain and port counts as a site of its own; wildcards are refused, and so is plain HTTP except on this machine. The command works on `data/embed.db` unless `DATABASE_PATH` names another.
+A new agency's admin key is printed, once. Run it again to replace the list of sites. Each subdomain and port counts as a site of its own; wildcards are refused, and so is plain HTTP except on this machine. The command works on the database at `DATABASE_URL`. Without one it uses the demo's, which can be open in one process only, so stop `pnpm dev` first.
 
 It works the same on every site because it needs nothing from the browser that a site can affect: no cookies, no storage, no script. If the agency's page has a Content Security Policy, its `frame-src` must allow this service.
 
@@ -113,13 +115,13 @@ Branch on `code`; `detail` is for people and may change. `VALIDATION_FAILED` add
 
 ## Run it for real
 
-`pnpm dev` is the demo. `pnpm start` runs the service alone, and won't start without these:
+`pnpm dev` is the demo. `pnpm start` runs the service alone, and won't start without these. Run `pnpm migrate` before each new version, to bring the tables up to date.
 
 | Setting | Value |
 | --- | --- |
 | `PUBLIC_URL` | The `https` address browsers reach it at |
 | `ENCRYPTION_KEY` | From a secret manager. Make one with `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`. Lose it and the encrypted details are lost |
-| `DATABASE_PATH` | The SQLite file |
+| `DATABASE_URL` | A Postgres address |
 | `HOST`, `PORT` | Optional: `127.0.0.1` and `8080` |
 
 It speaks plain HTTP, so put a proxy in front that:
@@ -128,7 +130,19 @@ It speaks plain HTTP, so put a proxy in front that:
 - limits how many requests an address may make: the service has no limit of its own;
 - keeps the paths under `/embed/` out of its access log, since a link works until it is opened.
 
-Send the log, one JSON object a line, somewhere it can't be altered. Run one copy: SQLite is a single file, and it needs backing up. There is no way yet to change the encryption key, and nothing tells the agency when passport details change.
+Send the log, one JSON object a line, somewhere it can't be altered. Run as many copies as you like; back up the database. There is no way yet to change the encryption key, and nothing tells the agency when passport details change.
+
+## On Vercel
+
+A push to `main` deploys the demo; other branches are not deployed, since they would share its database. The build runs `pnpm migrate`, then one deployment answers at two addresses, which browsers treat as separate sites: the service and the pretend agency. `src/index.ts` tells them apart.
+
+It needs the settings above except `HOST` and `PORT`, plus `AGENCY_URL` and `AGENCY_API_KEY` for the pretend agency, whose site must be registered. To register another site from your machine:
+
+```sh
+vercel env run -e production -- pnpm agency globex https://www.globex.example
+```
+
+Vercel adds HTTPS. Its request logs include the one-time links, which are dead once opened, and it has no rate limit until you add one in its firewall.
 
 ## Licence
 

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from './app.ts';
-import { openDatabase } from './database.ts';
+import { openLocalDatabase } from './local-database.ts';
 import { createSecret, createVault } from './secrets.ts';
 
-const app = createApp({ db: openDatabase(':memory:'), vault: createVault(createSecret()), publicUrl: 'https://embed.example', log: () => {} });
+const app = createApp({ db: await openLocalDatabase(), vault: createVault(createSecret()), publicUrl: 'https://embed.example', log: () => {} });
 
 const documentSchema = z.looseObject({ paths: z.record(z.string(), z.record(z.string(), z.looseObject({}))) });
 

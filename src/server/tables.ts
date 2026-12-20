@@ -1,11 +1,11 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { bigint, boolean, index, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import type { Permission, Scope } from './schemas.ts';
 
 /** The tenants. Every other table points at one. */
-export const agencies = sqliteTable('agencies', {
+export const agencies = pgTable('agencies', {
   id: text('id').primaryKey(),
   /** The sites allowed to frame this agency's embeds. */
-  origins: text('origins', { mode: 'json' }).$type<ReadonlyArray<string>>().notNull(),
+  origins: jsonb('origins').$type<ReadonlyArray<string>>().notNull(),
 });
 
 const agencyId = () =>
@@ -13,18 +13,18 @@ const agencyId = () =>
     .notNull()
     .references(() => agencies.id);
 
-export const apiKeys = sqliteTable('api_keys', {
+export const apiKeys = pgTable('api_keys', {
   id: text('id').primaryKey(),
   keyHash: text('key_hash').notNull().unique(),
   agencyId: agencyId(),
   name: text('name').notNull(),
-  permissions: text('permissions', { mode: 'json' }).$type<ReadonlyArray<Permission>>().notNull(),
+  permissions: jsonb('permissions').$type<ReadonlyArray<Permission>>().notNull(),
   /** Revoking turns a key off and keeps the row, so there is a record of it. */
-  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  enabled: boolean('enabled').notNull().default(true),
 });
 
 /** One-time links, the sessions they become, and, until they run out, the sessions that have saved. */
-export const embedTokens = sqliteTable(
+export const embedTokens = pgTable(
   'embed_tokens',
   {
     tokenHash: text('token_hash').primaryKey(),
@@ -34,15 +34,15 @@ export const embedTokens = sqliteTable(
       .references(() => apiKeys.id),
     agencyId: agencyId(),
     origin: text('origin').notNull(),
-    scope: text('scope', { mode: 'json' }).$type<Scope>().notNull(),
-    expiresAt: integer('expires_at').notNull(),
+    scope: jsonb('scope').$type<Scope>().notNull(),
+    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     /** The latest a session can be renewed to. A link can't be renewed. */
-    renewableUntil: integer('renewable_until'),
+    renewableUntil: bigint('renewable_until', { mode: 'number' }),
   },
   (table) => [index('embed_tokens_expires_at').on(table.expiresAt)],
 );
 
-export const travellers = sqliteTable(
+export const travellers = pgTable(
   'travellers',
   {
     agencyId: agencyId(),
@@ -55,7 +55,7 @@ export const travellers = sqliteTable(
   (table) => [primaryKey({ columns: [table.agencyId, table.travellerId] })],
 );
 
-export const accreditations = sqliteTable('accreditations', {
+export const accreditations = pgTable('accreditations', {
   agencyId: agencyId().primaryKey(),
   /** Everything submitted, encrypted. */
   sealedDetails: text('sealed_details').notNull(),

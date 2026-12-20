@@ -55,7 +55,7 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
   const fail = createFail(log);
 
   const authenticated = defineMiddleware(async (c: Context<Env>, next) => {
-    const key = apiKeys.authenticate(bearerToken(c));
+    const key = await apiKeys.authenticate(bearerToken(c));
 
     if (!key.ok) {
       return fail(c, key.error);
@@ -118,14 +118,14 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
         ...COMMON_PROBLEMS,
       },
     }),
-    (c) => {
+    async (c) => {
       const key = authorise(c.var.apiKey, 'traveller.read');
 
       if (!key.ok) {
         return fail(c, key.error);
       }
 
-      const traveller = travellers.get(key.value.agency.id, c.req.valid('param').travellerId);
+      const traveller = await travellers.get(key.value.agency.id, c.req.valid('param').travellerId);
 
       return traveller.ok ? c.json(traveller.value, 200) : fail(c, traveller.error);
     },
@@ -147,14 +147,14 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
         ...COMMON_PROBLEMS,
       },
     }),
-    (c) => {
+    async (c) => {
       const parent = authorise(c.var.apiKey, 'api-keys.write');
 
       if (!parent.ok) {
         return fail(c, parent.error);
       }
 
-      const created = apiKeys.createFrom(parent.value, c.req.valid('json'));
+      const created = await apiKeys.createFrom(parent.value, c.req.valid('json'));
 
       if (!created.ok) {
         return fail(c, created.error);
@@ -183,14 +183,14 @@ export const createPublicApi = ({ apiKeys, sessions, travellers, publicUrl, log 
         ...COMMON_PROBLEMS,
       },
     }),
-    (c) => {
+    async (c) => {
       const key = authorise(c.var.apiKey, 'api-keys.write');
 
       if (!key.ok) {
         return fail(c, key.error);
       }
 
-      const revoked = apiKeys.revoke(key.value.agency.id, c.req.valid('param').id);
+      const revoked = await apiKeys.revoke(key.value.agency.id, c.req.valid('param').id);
 
       if (!revoked.ok) {
         return fail(c, revoked.error);

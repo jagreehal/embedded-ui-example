@@ -26,6 +26,7 @@ const page = (title: string, url: string) => html`<!doctype html>
     <body>
       <a href="/">Acme</a>
       <h1>${title}</h1>
+      <p><strong>This is a demo. Use made-up details:</strong> anyone can open these forms and see what is on file.</p>
       <iframe src="${url}" title="${title}" sandbox="allow-forms"></iframe>
     </body>
   </html>`;

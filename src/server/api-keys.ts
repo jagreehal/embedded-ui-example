@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { err, ok } from 'awaitly';
-import type { Result } from 'awaitly';
+import type { AsyncResult, Result } from 'awaitly';
 import { and, eq } from 'drizzle-orm';
 import type { Database } from './database.ts';
 import type { ApiKeyRequest, Permission } from './schemas.ts';
@@ -16,66 +16,60 @@ export type NewApiKey = { readonly id: string; readonly apiKey: string };
 
 export type ApiKeys = {
   /** For the operator, to add an agency or change the sites it may use. */
-  readonly saveAgency: (agency: Agency) => void;
+  readonly saveAgency: (agency: Agency) => Promise<void>;
   /** For the operator, to give an agency its first key. */
-  readonly create: (agencyId: string, request: ApiKeyRequest) => NewApiKey;
+  readonly create: (agencyId: string, request: ApiKeyRequest) => Promise<NewApiKey>;
   /** For an agency, to make more: always its own, and never with more power than the key asking. */
-  readonly createFrom: (parent: ApiKey, request: ApiKeyRequest) => Result<NewApiKey, { type: 'PERMISSION_NOT_HELD' }>;
-  readonly authenticate: (apiKey: string) => Result<ApiKey, { type: 'UNKNOWN_API_KEY' }>;
-  readonly isActive: (id: string) => boolean;
-  readonly revoke: (agencyId: string, id: string) => Result<string, { type: 'API_KEY_NOT_FOUND' }>;
+  readonly createFrom: (parent: ApiKey, request: ApiKeyRequest) => AsyncResult<NewApiKey, { type: 'PERMISSION_NOT_HELD' }>;
+  readonly authenticate: (apiKey: string) => AsyncResult<ApiKey, { type: 'UNKNOWN_API_KEY' }>;
+  readonly isActive: (id: string) => Promise<boolean>;
+  readonly revoke: (agencyId: string, id: string) => AsyncResult<string, { type: 'API_KEY_NOT_FOUND' }>;
 };
 
 export const authorise = (key: ApiKey, permission: Permission): Result<ApiKey, { type: 'MISSING_PERMISSION' }> =>
   key.permissions.includes(permission) ? ok(key) : err({ type: 'MISSING_PERMISSION' });
 
 export const createApiKeys = (db: Database): ApiKeys => {
-  const create: ApiKeys['create'] = (agencyId, { name, permissions }) => {
+  const create: ApiKeys['create'] = async (agencyId, { name, permissions }) => {
     const apiKey = createSecret();
     const id = randomUUID();
-    db.insert(apiKeys).values({ id, agencyId, name, permissions, keyHash: hashSecret(apiKey) }).run();
+    await db.insert(apiKeys).values({ id, agencyId, name, permissions, keyHash: hashSecret(apiKey) });
 
     return { id, apiKey };
   };
 
   return {
-    saveAgency: ({ id, origins }) => {
-      db.insert(agencies).values({ id, origins }).onConflictDoUpdate({ target: agencies.id, set: { origins } }).run();
+    saveAgency: async ({ id, origins }) => {
+      await db.insert(agencies).values({ id, origins }).onConflictDoUpdate({ target: agencies.id, set: { origins } });
     },
 
     create,
 
-    createFrom: (parent, request) =>
+    createFrom: async (parent, request) =>
       request.permissions.every((permission) => parent.permissions.includes(permission))
-        ? ok(create(parent.agency.id, request))
+        ? ok(await create(parent.agency.id, request))
         : err({ type: 'PERMISSION_NOT_HELD' }),
 
-    authenticate: (apiKey) => {
-      const key = db
+    authenticate: async (apiKey) => {
+      const [key] = await db
         .select({ id: apiKeys.id, permissions: apiKeys.permissions, agency: agencies })
         .from(apiKeys)
         .innerJoin(agencies, eq(agencies.id, apiKeys.agencyId))
-        .where(and(eq(apiKeys.keyHash, hashSecret(apiKey)), eq(apiKeys.enabled, true)))
-        .get();
+        .where(and(eq(apiKeys.keyHash, hashSecret(apiKey)), eq(apiKeys.enabled, true)));
 
       return key === undefined ? err({ type: 'UNKNOWN_API_KEY' }) : ok(key);
     },
 
-    isActive: (id) =>
-      db
-        .select({ id: apiKeys.id })
-        .from(apiKeys)
-        .where(and(eq(apiKeys.id, id), eq(apiKeys.enabled, true)))
-        .get() !== undefined,
+    isActive: async (id) => (await db.$count(apiKeys, and(eq(apiKeys.id, id), eq(apiKeys.enabled, true)))) === 1,
 
-    revoke: (agencyId, id) => {
-      const { changes } = db
+    revoke: async (agencyId, id) => {
+      const revoked = await db
         .update(apiKeys)
         .set({ enabled: false })
         .where(and(eq(apiKeys.id, id), eq(apiKeys.agencyId, agencyId)))
-        .run();
+        .returning({ id: apiKeys.id });
 
-      return changes === 0 ? err({ type: 'API_KEY_NOT_FOUND' }) : ok(id);
+      return revoked.length === 0 ? err({ type: 'API_KEY_NOT_FOUND' }) : ok(id);
     },
   };
 };

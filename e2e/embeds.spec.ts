@@ -88,7 +88,7 @@ test('clicking Save twice still ends in saved', async ({ passportPage }) => {
 
 for (const origin of ['http://agency.example', 'http://forms.agency.co.uk:8443', 'http://xn--bcher-kva.example', 'http://localhost:5999', 'http://127.0.0.1:5998']) {
   test(`a form works on ${origin}`, async ({ agencyAt, passportPage }) => {
-    const agency = agencyAt({ origin });
+    const agency = await agencyAt({ origin });
     await agency.open({ view: 'traveller', travellerId: 'sam' });
 
     // The styles came through the page's policy too.
@@ -102,7 +102,7 @@ for (const origin of ['http://agency.example', 'http://forms.agency.co.uk:8443',
 
 test('a form works on an HTTPS site', async ({ agencyAt, passportPage, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit blocks an HTTP frame in an HTTPS page, even from localhost. A real service has HTTPS.');
-  const agency = agencyAt({ origin: 'https://agency.example' });
+  const agency = await agencyAt({ origin: 'https://agency.example' });
   await agency.open({ view: 'traveller', travellerId: 'sam' });
   await passportPage.save(PASSPORT);
 
@@ -112,7 +112,7 @@ test('a form works on an HTTPS site', async ({ agencyAt, passportPage, browserNa
 test('a form works on a cross-origin isolated site with a strict policy of its own', async ({ agencyAt, passportPage, browserName }) => {
   test.skip(browserName === 'firefox', 'Firefox shows the form, but Playwright cannot reach into a frame on such a page.');
 
-  const agency = agencyAt({
+  const agency = await agencyAt({
     origin: 'http://127.0.0.1:5997',
     headers: {
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-src http://localhost:4110",
@@ -138,7 +138,7 @@ test('the browser refuses to show the form on an unregistered site', async ({ pa
 });
 
 test('an agency submitted for review still shows as in review when reopened', async ({ agencyAt, accreditationPage }) => {
-  const agency = agencyAt({ origin: 'http://agency.example' });
+  const agency = await agencyAt({ origin: 'http://agency.example' });
   await agency.open({ view: 'accreditation' });
   await accreditationPage.submitAgency();
   await expect(accreditationPage.embed.getByRole('status')).toBeVisible();
