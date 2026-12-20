@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "hono",
   "buildCommand": "pnpm migrate",
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]",
+  "git": { "deploymentEnabled": { "*": false, "main": true } },
   "regions": ["lhr1"]
 }
